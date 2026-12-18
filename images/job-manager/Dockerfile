@@ -12,21 +12,11 @@ ARG MATLAB_RELEASE=r2026b
 
 # Build the job manager image on top of the mjs-deps base image, which wraps
 # matlab-deps and adds the JRE that MJS requires.
-FROM ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs-deps-image:${MATLAB_RELEASE}
+ARG MJS_DEPS_IMAGE=ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs-deps-image
+FROM ${MJS_DEPS_IMAGE}:${MATLAB_RELEASE}
 
 # Declare build arguments to use at the current build stage.
 ARG MATLAB_RELEASE
-
-# Install mpm dependencies.
-RUN export DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get install --no-install-recommends --yes \
-    wget \
-    unzip \
-    ca-certificates \
-    && apt-get clean \
-    && apt-get autoremove \
-    && rm -rf /var/lib/apt/lists/*
 
 # Run mpm to install MATLAB.
 RUN wget -q https://www.mathworks.com/mpm/glnxa64/mpm \

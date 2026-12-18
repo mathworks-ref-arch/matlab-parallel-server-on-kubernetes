@@ -321,6 +321,7 @@ To upgrade to the latest version of the Helm chart and use your modified `values
 ```
 helm upgrade mjs oci://ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs --values values.yaml --namespace mjs
 ```
+
 To upgrade to the latest version of the Helm chart and set the `maxWorkers` parameter to 64, run this command.
 ```
 helm upgrade mjs oci://ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs --reuse-values --set maxWorkers=64 --namespace mjs

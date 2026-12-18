@@ -113,12 +113,14 @@ func (r *K8sResizer) AddWorkers(workerIDs []int) error {
 
 // GetAndUpdateWorkers returns a list of the IDs of MJS workers currently running on the Kubernetes cluster
 // The list is determined by examining the worker pods present on the cluster.
+// Workers whose pods have terminated are deleted so that they can be replaced.
 // The workers are checked for consistency with the latest template and deleted if outdated.
 func (r *K8sResizer) GetAndUpdateWorkers() ([]controller.DeployedWorker, error) {
 	workers, err := r.getWorkers()
 	if err != nil {
 		return nil, err
 	}
+	workers = r.purgeTerminatedWorkers(workers)
 
 	// Make sure everything is up to date
 	if err := r.templateChecker.Refresh(); err != nil {
@@ -404,6 +406,9 @@ func (r *K8sResizer) getWorkerFromPod(p corev1.Pod) (*versionedWorker, error) {
 		templateChecksum: checksum,
 		proxyID:          proxyID,
 		usesProxy:        usesProxy,
+		phase:            p.Status.Phase,
+		statusReason:     p.Status.Reason,
+		statusMessage:    p.Status.Message,
 	}, nil
 }
 
@@ -412,6 +417,9 @@ type versionedWorker struct {
 	templateChecksum string
 	usesProxy        bool
 	proxyID          int
+	phase            corev1.PodPhase
+	statusReason     string
+	statusMessage    string
 }
 
 type versionedProxy struct {
@@ -483,6 +491,32 @@ func (r *K8sResizer) purgeOutdatedWorkers(workers []versionedWorker) ([]versione
 		}
 	}
 	return toKeep, nil
+}
+
+// Delete worker pods that have terminated (e.g. due to eviction) so that they can be replaced.
+// Kubernetes never restarts a pod once it has reached a terminal phase.
+// Returns the workers that are still alive, plus any terminated workers that could not be deleted.
+func (r *K8sResizer) purgeTerminatedWorkers(workers []versionedWorker) []versionedWorker {
+	toKeep := []versionedWorker{}
+	for _, w := range workers {
+		if w.phase != corev1.PodFailed && w.phase != corev1.PodSucceeded {
+			toKeep = append(toKeep, w)
+			continue
+		}
+		r.logger.Warn("deleting terminated worker pod",
+			zap.String("name", w.Name),
+			zap.String("pod", w.PodName),
+			zap.String("phase", string(w.phase)),
+			zap.String("reason", w.statusReason),
+			zap.String("message", w.statusMessage))
+		if err := r.deleteWorker(w.PodName); err != nil {
+			// Keep the worker; we should not create a new one in its place
+			// until we've managed to clean up the terminated worker
+			r.logger.Error("Error deleting terminated worker", zap.String("name", w.Name), zap.Error(err))
+			toKeep = append(toKeep, w)
+		}
+	}
+	return toKeep
 }
 
 // Update any outdated proxies, and delete proxies that are no longer needed.

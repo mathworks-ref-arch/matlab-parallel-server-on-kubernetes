@@ -3,6 +3,7 @@
 # Stage 1: Build the controller executable
 ARG BASE_IMAGE=golang
 FROM ${BASE_IMAGE}:1.27 AS builder
+ARG GOPROXY
 
 WORKDIR /app
 COPY src/ /app

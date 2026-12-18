@@ -263,6 +263,53 @@ func TestGetWorkersDeleteOutdated(t *testing.T) {
 	assert.ElementsMatch(t, []controller.DeployedWorker{goodWorker}, gotWorkers, "Unexpected workers returned")
 }
 
+// Check that worker pods in a terminal phase (e.g. evicted) are deleted and not returned, so that they get replaced
+func TestGetWorkersDeleteTerminated(t *testing.T) {
+	resize, mocks := newWithMocks(t)
+
+	runningWorker := controller.DeployedWorker{Name: "worker1", ID: 1, PodName: "dep1", IsRunning: true}
+	pendingWorker := controller.DeployedWorker{Name: "worker2", ID: 2, PodName: "dep2", IsRunning: false}
+	failedWorker := controller.DeployedWorker{Name: "worker3", ID: 3, PodName: "dep3", IsRunning: false}
+	succeededWorker := controller.DeployedWorker{Name: "worker4", ID: 4, PodName: "dep4", IsRunning: false}
+	checksum := "1234"
+	pods := createWorkerSpecsWithAnnotations([]controller.DeployedWorker{runningWorker, pendingWorker, failedWorker, succeededWorker}, checksum)
+	pods[1].Status.Phase = corev1.PodPending
+	pods[2].Status.Phase = corev1.PodFailed
+	pods[2].Status.Reason = "Evicted"
+	pods[3].Status.Phase = corev1.PodSucceeded
+	expectGetWorkerPods(mocks, pods)
+	expectNoProxiesRunning(mocks.client)
+	mocks.templateChecker.EXPECT().Refresh().Return(nil).Once()
+	mocks.templateChecker.EXPECT().GetWorkerTemplateChecksum().Return(checksum).Once()
+
+	mocks.client.EXPECT().DeletePod(failedWorker.PodName).Return(nil).Once()
+	mocks.client.EXPECT().DeletePod(succeededWorker.PodName).Return(nil).Once()
+
+	gotWorkers, err := resize.GetAndUpdateWorkers()
+	require.NoError(t, err, "Unexpected error getting workers")
+	assert.ElementsMatch(t, []controller.DeployedWorker{runningWorker, pendingWorker}, gotWorkers, "Terminated workers should not be returned")
+}
+
+// Check that a terminated worker is still returned if we fail to delete it, so that its ID is not reused
+func TestGetWorkersDeleteTerminatedFailure(t *testing.T) {
+	resize, mocks := newWithMocks(t)
+
+	failedWorker := controller.DeployedWorker{Name: "worker1", ID: 1, PodName: "dep1", IsRunning: false}
+	checksum := "1234"
+	pods := createWorkerSpecsWithAnnotations([]controller.DeployedWorker{failedWorker}, checksum)
+	pods[0].Status.Phase = corev1.PodFailed
+	expectGetWorkerPods(mocks, pods)
+	expectNoProxiesRunning(mocks.client)
+	mocks.templateChecker.EXPECT().Refresh().Return(nil).Once()
+	mocks.templateChecker.EXPECT().GetWorkerTemplateChecksum().Return(checksum).Once()
+
+	mocks.client.EXPECT().DeletePod(failedWorker.PodName).Return(errors.New("delete failed")).Once()
+
+	gotWorkers, err := resize.GetAndUpdateWorkers()
+	require.NoError(t, err, "Unexpected error getting workers")
+	assert.ElementsMatch(t, []controller.DeployedWorker{failedWorker}, gotWorkers, "Worker that failed to delete should still be returned")
+}
+
 // Check that if there are proxies that no workers needs, we delete them.
 // This should occur if the helm chart is upgraded to a newer MATLAB release that does
 // not need pool proxies.

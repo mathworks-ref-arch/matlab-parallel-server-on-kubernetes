@@ -9,23 +9,13 @@
 # To specify which MATLAB release to install in the container, edit the value of the MATLAB_RELEASE argument.
 # Use lowercase to specify the release, for example: ARG MATLAB_RELEASE=r2026b
 ARG MATLAB_RELEASE=r2026b
-FROM ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs-job-manager-image:${MATLAB_RELEASE}
+ARG JOB_MANAGER_IMAGE=ghcr.io/mathworks-ref-arch/matlab-parallel-server-k8s/mjs-job-manager-image
+FROM ${JOB_MANAGER_IMAGE}:${MATLAB_RELEASE}
 
 # Declare build arguments to use at the current build stage.
 ARG MATLAB_RELEASE
 ARG INCLUDE_SIMULINK=true
 ARG INCLUDE_ROADRUNNER=true
-
-# Install mpm dependencies.
-RUN export DEBIAN_FRONTEND=noninteractive \
-    && apt-get update \
-    && apt-get install --no-install-recommends --yes \
-    wget \
-    unzip \
-    ca-certificates \
-    && apt-get clean \
-    && apt-get autoremove \
-    && rm -rf /var/lib/apt/lists/*
 
 # Add the matlab user for workers to run as
 ENV USER_HOME=/home/matlab
