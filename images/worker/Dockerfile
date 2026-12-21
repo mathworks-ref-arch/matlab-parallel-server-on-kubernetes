@@ -26,7 +26,7 @@ ENV INPUT_DIR=/tmp/${MATLAB_RELEASE}
 COPY mpm-input-files/${MATLAB_RELEASE} ${INPUT_DIR}
 
 # Free up disk space
-rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+RUN rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
 
 # Run mpm to install Simulink.
 RUN if [ ${INCLUDE_SIMULINK} = true ]; then \
