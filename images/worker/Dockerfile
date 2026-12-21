@@ -25,6 +25,9 @@ RUN useradd matlab --shell /bin/bash --home ${USER_HOME}
 ENV INPUT_DIR=/tmp/${MATLAB_RELEASE}
 COPY mpm-input-files/${MATLAB_RELEASE} ${INPUT_DIR}
 
+# Free up disk space
+rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
 # Run mpm to install Simulink.
 RUN if [ ${INCLUDE_SIMULINK} = true ]; then \
     wget -q https://www.mathworks.com/mpm/glnxa64/mpm \
