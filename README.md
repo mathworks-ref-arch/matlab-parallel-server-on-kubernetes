@@ -67,9 +67,9 @@ To use a *StorageClass* for dynamic provisioning, replace `<pv-name>` with `""` 
 ```yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
-namespace: <my-namespace>
 metadata:
   name: <pvc-name>
+  namespace: <my-namespace>
 spec:
   volumeName: <pv-name>
   storageClassName: <storage-class-name>
